@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+
+<html lang="ja">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
+<title>よりそい 診察メモ</title>
+<!-- Preconnectで外部リソースの接続を早める -->
+<link href="https://static.line-scdn.net" rel="preconnect"/>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700&amp;display=swap" rel="stylesheet"/>
+<!-- LIFF SDK は defer で読み込み（レンダーブロックを防ぐ） -->
+<script defer="" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  :root {
+    --primary-color: #5A95E5;
+    --primary-color-dark: #4A7AC2;
+    --danger-color: #E76F51;
+    --danger-color-dark: #D85A3A;
+    --success-color: #2ECC71;
+    --secondary-color: #8D99AE;
+    --bg-app: #FDFBFE;
+    --bg-light: #F8F4FA;
+    --text-dark: #333745;
+    --text-light: #ffffff;
+    --border-color: #E5E7EB;
+  }
+
+  body {
+    font-family: 'M PLUS Rounded 1c', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--bg-app);
+    margin: 0;
+    padding: 16px 16px 100px 16px;
+    color: var(--text-dark);
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    min-height: 100vh;
+    box-sizing: border-box;
+    font-size: 16px;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 480px;
+    background-color: var(--text-light);
+    border-radius: 24px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+    padding: 24px;
+    box-sizing: border-box;
+  }
+
+  @keyframes gentle-pulse {
+    0% { box-shadow: 0 0 0 0 rgba(90, 149, 229, 0.5); }
+    70% { box-shadow: 0 0 0 15px rgba(90, 149, 229, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(90, 149, 229, 0); }
+  }
+  @keyframes gentle-breathing {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.03); }
+    100% { transform: scale(1); }
+  }
+  .character-area {
+    text-align: center;
+    margin-bottom: 24px;
+    padding: 16px;
+    background-color: var(--bg-light);
+    border-radius: 16px;
+  }
+  .character-area img {
+    width: 100px;
+    height: 100px;
+    margin-bottom: 12px;
+    transition: transform 0.5s ease-in-out;
+  }
+  .character-area img.is-recording {
+    border-radius: 50%;
+    animation: gentle-pulse 2.5s infinite, gentle-breathing 4s infinite ease-in-out;
+  }
+  .speech-bubble {
+    background-color: white;
+    padding: 14px 18px;
+    border-radius: 12px;
+    border: 1px solid var(--border-color);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.03);
+    color: var(--text-dark);
+    font-weight: 500;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    line-height: 1.6;
+    transition: background-color 0.3s ease;
+  }
+  #recordingTimer {
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--primary-color);
+    margin-top: 16px;
+    letter-spacing: 2px;
+  }
+
+  header {
+    font-size: 24px;
+    font-weight: 700;
+    margin-bottom: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border-color);
+    text-align: center;
+  }
+
+  p, li { line-height: 1.8; color: #4B5563; }
+  .hidden { display: none !important; }
+
+  .button-wrapper {
+    margin-top: 24px;
+  }
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    width: 100%;
+    padding: 18px 16px;
+    border-radius: 999px;
+    margin: 16px 0 8px;
+    border: none;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-light);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.05);
+  }
+  button svg { width: 24px; height: 24px; }
+  button:not(:disabled):hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); }
+  button:not(:disabled):active { transform: translateY(1px); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); }
+  button:disabled { background: #D1D5DB; cursor: not-allowed; box-shadow: none; }
+
+  #startBtn {
+    background: linear-gradient(145deg, var(--primary-color), var(--primary-color-dark));
+  }
+  #stopBtn {
+    background: linear-gradient(145deg, var(--danger-color), var(--danger-color-dark));
+  }
+
+  #notification {
+    position: fixed; top: 0; left: 0; right: 0; padding: 16px; text-align: center;
+    color: white; font-weight: bold; z-index: 200; transform: translateY(-100%);
+    transition: transform 0.3s ease-in-out;
+  }
+  #notification.show { transform: translateY(0); }
+  #notification.error { background-color: var(--danger-color); }
+  #notification.success { background-color: var(--success-color); }
+
+  .modal-overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0, 0, 0, 0.6);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 1000; opacity: 0; transition: opacity 0.2s ease; pointer-events: none;
+  }
+  .modal-overlay:not(.hidden) { opacity: 1; pointer-events: auto; }
+  .modal-content {
+    background: white; padding: 32px; border-radius: 16px;
+    width: 90%; max-width: 320px; text-align: center;
+    transform: scale(0.9); transition: transform 0.2s ease;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+  }
+  .modal-overlay:not(.hidden) .modal-content { transform: scale(1); }
+  .modal-content p { font-size: 18px; font-weight: 700; margin-top: 0; margin-bottom: 24px; color: var(--text-dark); }
+  .modal-buttons { display: flex; gap: 12px; }
+  .modal-buttons button { width: 100%; padding: 14px; font-size: 16px; border-radius: 12px; margin: 0; }
+  #modalCancelBtn { background-color: var(--secondary-color); }
+  #modalConfirmBtn { background: linear-gradient(145deg, var(--danger-color), var(--danger-color-dark)); }
+</style>
+</head>
+<body>
+<div class="hidden" id="notification"></div>
+<div class="container">
+<!-- ★ 初期表示を HTML 側に用意：JS を待たずに即表示される -->
+<div class="character-area">
+<!-- インラインのシンプルSVGを初期srcに設定しておく（JSで差し替え可能） -->
+<img alt="マスコットキャラクター" decoding="async" id="characterImage" src='data:image/svg+xml;utf8,&lt;svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"&gt;&lt;circle cx="50" cy="55" r="38" fill="%23A5846E"/&gt;&lt;path d="M50,25 C25,25 25,60 50,60 C75,60 75,25 50,25 Z" fill="%23F5EFE6"/&gt;&lt;path d="M50,60 C30,85 70,85 50,60 Z" fill="%23F5EFE6"/&gt;&lt;path d="M35 45 Q40 40 45 45" stroke="%235D4037" stroke-width="4" fill="none"/&gt;&lt;path d="M55 45 Q60 40 65 45" stroke="%235D4037" stroke-width="4" fill="none"/&gt;&lt;polygon points="48,52 52,52 50,56" fill="%23FFB74D"/&gt;&lt;/svg&gt;'/>
+<div class="speech-bubble" id="speechBubble">
+        こんにちは！ 下の使い方ガイドを読んで、準備ができたら始めてくださいね。
+      </div>
+<div class="hidden" id="recordingTimer">00:00</div>
+</div>
+<header id="title">よりそい　診察メモ</header>
+<!-- ▼ 追加: 本日はどなたの診察ですか？（家族対応） -->
+<section class="patient-section" id="patientSection" style="margin:16px 0 8px;">
+<div style="display:flex;gap:12px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap">
+<div>
+<div style="font-weight:700;color:var(--primary-color);font-size:18px;line-height:1.2">本日はどなたの診察ですか？</div>
+<div style="font-size:13px;color:#6B7280">はじめての方は登録、2回目以降は選ぶだけで開始できます。</div>
+</div>
+<div style="display:flex;gap:8px">
+<button id="btnSelectPatient" style="padding:10px 14px;border-radius:12px;background:#EEF2FF;color:#3730A3;font-weight:700;border:1px solid #E5E7EB;position:relative;z-index:5;pointer-events:auto" type="button">診察する人を選ぶ</button>
+<button id="btnAddPatient" onclick="if(window.__openAddPatient){window.__openAddPatient();} return false;" style="padding:10px 14px;border-radius:12px;background:#10B981;color:white;font-weight:700;border:none;position:relative;z-index:5;pointer-events:auto;cursor:pointer;z-index:10;touch-action:manipulation" type="button">はじめての方はこちら</button>
+</div>
+</div>
+<div id="currentPatientBox" style="margin-top:10px;display:none">
+<div style="font-size:13px;color:#6B7280">選択中:<div style="font-size:12px;color:#6B7280;margin-top:4px">あなたとのつながり: <span id="cp_relation">—</span></div></div>
+<div style="margin-top:6px;border:1px solid var(--border-color);border-radius:12px;padding:12px;background:var(--bg-light)">
+<div style="font-weight:700"><span id="cp_name">—</span> 様 <span style="font-size:12px;color:#6B7280">（<span id="cp_birth">—</span> 生）</span></div>
+<div style="font-size:12px;color:#6B7280">ふりがな: <span id="cp_kana">—</span> ／ 診察券番号: <span id="cp_card">—</span></div>
+</div>
+</div>
+</section>
+<!-- ▲ 追加ここまで -->
+<div id="tabs">
+<div id="recordView">
+<div class="initial-help">
+<h3 style="margin-top:0; font-size:18px; color:var(--primary-color); text-align: center; margin-bottom: 16px;">🔰 かんたん！使い方ガイド</h3>
+<ol style="padding-left: 20px; list-style: decimal; margin:0;">
+<li style="margin-bottom: 8px; font-weight: 500;">下の「診察メモをはじめる」ボタンを押す</li>
+<li style="margin-bottom: 8px; font-weight: 500;">診察が終わったら「完了する」ボタンを押す</li>
+<li style="font-weight: 500;">しばらく待つと、LINEに診察メモが届きます！</li>
+</ol>
+</div>
+<div class="button-wrapper">
+<button id="startBtn" type="button">
+<svg fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+<span>診察メモをはじめる</span>
+</button>
+<button class="hidden" id="stopBtn" type="button">
+<svg fill="currentColor" height="24" viewbox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"></path></svg>
+<span>完了する</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<div class="modal-overlay hidden" id="confirmModal">
+<div class="modal-content">
+<p>診察メモの作成を完了しますか？</p>
+<div class="modal-buttons">
+<button id="modalCancelBtn">キャンセル</button>
+<button id="modalConfirmBtn">はい、完了する</button>
+</div>
+</div>
+</div>
+<script>
+/* ======= 設定値 ======= */
+const LIFF_ID = "2008082630-ry2J7971";
+const USE_UPLOAD = true;
+const API_BASE = "https://yorisoi-849815845863.asia-northeast1.run.app";
+const SIGN_URL = `${API_BASE}/sign-upload`;
+const FINALIZE_URL = `${API_BASE}/finalize`;
+const JOB_URL = (id) => `${API_BASE}/jobs/${id}`;
+const svgToDataURI = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+
+/* ======= キャラクターSVG集（必要に応じて後で差し替える） ======= */
+/* （軽量化のため最初はHTML埋め込みSVGを使用しているので、ここでの定義は遅延差し替え用） */
+const CHARACTER_IMAGES = {
+  idle: svgToDataURI(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><style>.body{fill:#A5846E;}.face{fill:#F5EFE6;}.eye{stroke:#5D4037;stroke-width:4;fill:none;stroke-linecap:round;}.beak{fill:#FFB74D;}</style><circle cx="50" cy="55" r="38" class="body"/><path class="face" d="M50,25 C25,25 25,60 50,60 C75,60 75,25 50,25 Z" /><path class="face" d="M50,60 C30,85 70,85 50,60 Z"/><path class="eye" d="M35 45 Q40 40 45 45" /><path class="eye" d="M55 45 Q60 40 65 45" /><polygon class="beak" points="48,52 52,52 50,56"/></svg>`),
+  recording: svgToDataURI(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><style>.body{fill:#A5846E;}.face{fill:#F5EFE6;}.eye{stroke:#5D4037;stroke-width:4;fill:none;stroke-linecap:round;}.beak{fill:#FFB74D;}.memo{fill:white;stroke:#BDBDBD;stroke-width:1;}</style><circle cx="50" cy="55" r="38" class="body"/><path class="face" d="M50,25 C25,25 25,60 50,60 C75,60 75,25 50,25 Z" /><path class="face" d="M50,60 C30,85 70,85 50,60 Z"/><path class="eye" d="M35 45 Q40 40 45 45" /><path class="eye" d="M55 45 Q60 40 65 45" /><polygon class="beak" points="48,52 52,52 50,56"/><g transform="translate(5, 5) rotate(-15 65 65)"><rect x="60" y="50" width="25" height="30" rx="3" class="memo"/><path d="M63 55h19 M63 60h19 M63 65h12" stroke="#E0E0E0" stroke-width="2" stroke-linecap="round"/></g></svg>`),
+  processing: svgToDataURI(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><style>.body{fill:#A5846E;}.face{fill:#F5EFE6;}.eye{fill:#5D4037;}.beak{fill:#FFB74D;}</style><circle cx="50" cy="55" r="38" class="body"/><path class="face" d="M50,25 C25,25 25,60 50,60 C75,60 75,25 50,25 Z" /><path class="face" d="M50,60 C30,85 70,85 50,60 Z"/><circle cx="40" cy="45" r="5" class="eye" /><circle cx="60" cy="45" r="5" class="eye" /><polygon class="beak" points="48,52 52,52 50,56"/><path d="M70 30 A 10 10 0 0 1 80 40" stroke="#81D4FA" stroke-width="4" fill="none" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 75 35" to="360 75 35" dur="1.5s" repeatCount="indefinite"/></path></svg>`),
+  success: svgToDataURI(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><style>.body{fill:#A5846E;}.face{fill:#F5EFE6;}.eye{stroke:#5D4037;stroke-width:4;fill:none;stroke-linecap:round;}.beak{fill:#FFB74D;}</style><circle cx="50" cy="55" r="38" class="body"/><path class="face" d="M50,25 C25,25 25,60 50,60 C75,60 75,25 50,25 Z" /><path class="face" d="M50,60 C30,85 70,85 50,60 Z"/><path class="eye" d="M35 45 Q40 40 45 45" /><path class="eye" d="M55 45 Q60 40 65 45" /><polygon class="beak" points="48,52 52,52 50,56"/><g fill="#FFD700"><path d="M20 25 L 22 20 L 24 25 L 29 27 L 24 29 L 22 34 L 20 29 L 15 27 Z"></path></g></svg>`),
+  error: svgToDataURI(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><style>.body{fill:#A5846E;}.face{fill:#F5EFE6;}.eye{stroke:#5D4037;stroke-width:4;fill:none;stroke-linecap:round;}.beak{fill:#FFB74D;}</style><circle cx="50" cy="55" r="38" class="body"/><path class="face" d="M50,25 C25,25 25,60 50,60 C75,60 75,25 50,25 Z" /><path class="face" d="M50,60 C30,85 70,85 50,60 Z"/><path class="eye" d="M35 45 L 45 42" /><path class="eye" d="M65 45 L 55 42" /><polygon class="beak" points="48,52 52,52 50,56"/></svg>`)
+};
+
+/* ======= グローバル ======= */
+let USER_ID = null;
+let stream = null, recorder = null, sessionId = null, seq = 0;
+let inflightUploads = [];
+let recordingTimerInterval = null;
+let reassuringMessageInterval = null;
+
+/* ======= ヘルパー ======= */
+const el = id => document.getElementById(id);
+
+function showNotification(message, type = 'error', duration = 4000) {
+  const notification = el('notification');
+  notification.textContent = message;
+  notification.className = type;
+  notification.classList.add('show');
+  setTimeout(() => {
+    notification.classList.remove('show');
+  }, duration);
+}
+
+/* ======= キャラクター更新 ======= */
+function updateCharacter(state, message) {
+  const states = {
+    idle: {
+      img: CHARACTER_IMAGES.idle,
+      text: 'こんにちは！<br>下の使い方ガイドを読んで、準備ができたら始めてくださいね。'
+    },
+    recording: {
+      img: CHARACTER_IMAGES.recording,
+      text: 'お話をしっかり聞いていますから、<br>大丈夫ですよ。'
+    },
+    processing: {
+      img: CHARACTER_IMAGES.processing,
+      text: '大切なポイントをまとめています。<br>もう少しお待ちくださいね。'
+    },
+    success: {
+      img: CHARACTER_IMAGES.success,
+      text: 'おつかれさまでした！<br>大切なメモをLINEに届けました。'
+    },
+    timeout: {
+      img: CHARACTER_IMAGES.processing,
+      text: '処理に時間がかかっています。<br>完了したらLINEでお知らせしますね。'
+    },
+    error: {
+      img: CHARACTER_IMAGES.error,
+      text: message || 'あれ？<br>何か問題が起きたようです。'
+    }
+  };
+  const S = states[state] || states.idle;
+  // 画像は差し替え（データURI）
+  const imgEl = el('characterImage');
+  if (imgEl && S.img) {
+    // 画像差し替えは非同期に実行（ブラウザ負荷を分散）
+    requestAnimationFrame(() => {
+      imgEl.src = S.img;
+      imgEl.classList.toggle('is-recording', state === 'recording');
+    });
+  }
+  el('speechBubble').innerHTML = message || S.text;
+}
+
+/* ======= LIFF 初期化（UI をブロックしない） ======= */
+function initLiffNonBlocking() {
+  // SDKがまだ読み込まれていなければ後で試す（deferで読み込まれる想定）
+  if (!window.liff) {
+    console.warn('LIFF SDK not yet available. Will retry in 500ms.');
+    setTimeout(initLiffNonBlocking, 500);
+    return;
+  }
+
+  // liff.init を呼び出すが UI はすでに初期表示済みなのでブロックしない
+  liff.init({ liffId: LIFF_ID })
+    .then(async () => {
+      try {
+        if (liff.isInClient()) {
+          // LINEクライアント内かつ未ログインならログインを促す（既存挙動維持）
+          if (!liff.isLoggedIn()) {
+            liff.login();
+            return;
+          }
+          const prof = await liff.getProfile();
+          USER_ID = prof.userId;
+          console.log('ログイン済み userId=' + USER_ID);
+        } else {
+          console.log('LIFF outside client (preview).');
+          USER_ID = 'dummy_user_for_preview';
+        }
+      } catch (e) {
+        console.error('LIFF profile error:', e);
+      }
+    })
+    .catch(err => {
+      console.error('liff.init error:', err);
+      // 初期表示はそのまま見せる（致命的なエラーは通知）
+      showNotification('LIFFの初期化に失敗しました。', 'error', 5000);
+    });
+}
+
+/* ======= 音声メモ/アップロードまわり（元ロジックをほぼ踏襲） ======= */
+function resetUI() {
+  el('startBtn').classList.remove('hidden');
+  const initialHelp = document.querySelector('.initial-help');
+  if (initialHelp) {
+    initialHelp.classList.remove('hidden');
+  }
+}
+
+function isIphone() { return /iPhone/.test(navigator.userAgent); }
+function pickMime() {
+  const cand = ['audio/mp4', 'video/mp4', 'audio/webm;codecs=opus', 'audio/webm'];
+  for (const t of cand) {
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) return t;
+  }
+  return '';
+}
+
+async function startRec() {
+  try {
+    const initialHelp = document.querySelector('.initial-help');
+    if (initialHelp) initialHelp.classList.add('hidden');
+
+    // LIFFがクライアント内で未ログインならログイン処理を早めに行う（ユーザー体験向上）
+    if (window.liff && liff.isInClient && liff.isInClient() && !USER_ID) {
+      if (!liff.isLoggedIn()) {
+        // ここでログインさせると戻ったあとの挙動が複雑になる可能性があるため
+        // あえてユーザーに通知だけする（必要なら liff.login() を呼ぶ）
+        showNotification('ログイン中です。LINEでの動作が必要な場合はログインしてください。', 'success', 4000);
+      }
+    }
+
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mime = pickMime();
+    recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    sessionId = crypto.randomUUID();
+    seq = 0;
+    inflightUploads = [];
+
+    updateCharacter('recording');
+    el('startBtn').classList.add('hidden');
+    el('stopBtn').classList.remove('hidden');
+
+    el('recordingTimer').classList.remove('hidden');
+    const startTime = Date.now();
+    recordingTimerInterval = setInterval(() => {
+      const elapsedTime = Math.floor((Date.now() - startTime) / 1000);
+      const minutes = String(Math.floor(elapsedTime / 60)).padStart(2, '0');
+      const seconds = String(elapsedTime % 60).padStart(2, '0');
+      el('recordingTimer').textContent = `${minutes}:${seconds}`;
+    }, 1000);
+
+    const messages = ['お話をしっかり聞いていますから、<br>大丈夫ですよ。', '大切なこと、<br>ひとつひとつ記録しますね。', '安心して、お話ください。'];
+    let messageIndex = 0;
+    reassuringMessageInterval = setInterval(() => {
+      messageIndex = (messageIndex + 1) % messages.length;
+      el('speechBubble').innerHTML = messages[messageIndex];
+    }, 10000);
+
+    if (isIphone()) { showNotification('メモ作成中は画面をロックしないでください', 'success', 6000); }
+
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0 && USE_UPLOAD) {
+        inflightUploads.push(uploadChunk(ev.data));
+      }
+    };
+    recorder.onerror = e => {
+      console.error('マイクエラー:', e);
+      updateCharacter('error', 'マイクで問題が発生しました。');
+    };
+    recorder.start(10000);
+  } catch (err) {
+    console.error('マイクの利用許可が必要です:', err);
+    showNotification('マイクの利用を許可してください。');
+    updateCharacter('error', 'マイクの利用を<br>許可してくださいね。');
+  }
+}
+
+function stopRecordingProcess() {
+  clearInterval(recordingTimerInterval);
+  recordingTimerInterval = null;
+  el('recordingTimer').classList.add('hidden');
+  el('recordingTimer').textContent = '00:00';
+
+  clearInterval(reassuringMessageInterval);
+  reassuringMessageInterval = null;
+}
+
+async function stopRec() {
+  try {
+    stopRecordingProcess();
+
+    if (recorder && recorder.state !== 'inactive') {
+      const stopped = new Promise(res => recorder.addEventListener('stop', res, { once: true }));
+      recorder.stop();
+      await stopped;
+    }
+    await new Promise(r => setTimeout(r, 200));
+
+    if (USE_UPLOAD && inflightUploads.length) {
+      await Promise.allSettled(inflightUploads);
+      inflightUploads = [];
+    }
+    stream && stream.getTracks().forEach(t => t.stop());
+
+    el('stopBtn').classList.add('hidden');
+
+    if (USE_UPLOAD) {
+      showProcessingSteps();
+    } else {
+      updateCharacter('success', 'メモデータをローカルに保存できます。');
+      resetUI();
+    }
+  } catch (e) {
+    console.error('停止エラー:', e);
+    updateCharacter('error', '処理の完了時に<br>エラーが発生しました。');
+    resetUI();
+  }
+}
+
+async function showProcessingSteps() {
+  updateCharacter('processing', '音声の文字起こしをしています…<br>もうしばらくお待ちください。');
+
+  const r = await fetch(FINALIZE_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId, userId: USER_ID })
+  }).catch(e => {
+    updateCharacter('error', 'サーバーとの通信に失敗しました。');
+    resetUI();
+    return null;
+  });
+
+  if (!r) return;
+
+  if (!r.ok) {
+    updateCharacter('error', 'サーバーでエラーが発生しました。');
+    resetUI();
+    return;
+  }
+  const j = await r.json();
+  if (!j.ok) {
+    updateCharacter('error', 'サーバー処理でエラー: ' + (j.error || 'Unknown'));
+    resetUI();
+    return;
+  }
+
+  console.log('finalize開始 jobId=' + j.jobId);
+
+  const processingMessage = `
+    <div style="text-align: center; line-height: 1.5;">
+      <span style="display: block; margin-bottom: 8px;">大切なポイントをまとめています。</span>
+      <strong style="color:var(--danger-color); font-size: 15px;">LINEに通知が届くまで、この画面を閉じずに<br>そのままお待ちくださいね。</strong>
+    </div>
+  `;
+  updateCharacter('processing', processingMessage);
+  pollJobStatus(j.jobId);
+}
+
+function pollJobStatus(jobId) {
+  let attempts = 0;
+  const maxAttempts = 30;
+  const intervalId = setInterval(async () => {
+    try {
+      attempts++;
+      const stRes = await fetch(JOB_URL(jobId));
+      if (!stRes.ok) throw new Error(`Status check failed: ${stRes.status}`);
+      const st = await stRes.json();
+
+      if (st.status === 'DONE') {
+        clearInterval(intervalId);
+        updateCharacter('success', 'おつかれさまでした！<br>LINEにメモを届けました。');
+        resetUI();
+      } else if (attempts >= maxAttempts) {
+        clearInterval(intervalId);
+        updateCharacter('timeout');
+        resetUI();
+      }
+    } catch (e) {
+      console.error('Job status polling error:', e);
+      if (attempts >= maxAttempts) {
+        clearInterval(intervalId);
+        updateCharacter('error', 'サーバーとの通信に失敗しました。');
+        resetUI();
+      }
+    }
+  }, 4000);
+}
+
+async function uploadChunk(blob) {
+  seq++;
+  const ct = blob.type || 'audio/webm';
+  try {
+    const signRes = await fetch(SIGN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, userId: USER_ID, seq, contentType: ct })
+    });
+    if (!signRes.ok) throw new Error('署名URL取得エラー');
+    const { signedUrl } = await signRes.json();
+
+    const putRes = await fetch(signedUrl, { method: 'PUT', headers: { 'Content-Type': ct }, body: blob });
+    if (!putRes.ok) throw new Error('GCSアップロード失敗');
+    console.log(`chunk uploaded seq=${seq}`);
+  } catch (e) {
+    console.error('Upload chunk error:', e.message);
+    if (recorder && recorder.state !== 'inactive') {
+      stopRecordingProcess();
+      recorder.stop();
+      updateCharacter('error', '通信が不安定なようです。<br>電波の良い場所でもう一度お試しください。');
+    }
+  }
+}
+
+/* ======= イベント割当（DOMContentLoaded） ======= */
+document.addEventListener('DOMContentLoaded', () => {
+  el('startBtn').onclick = startRec;
+  el('stopBtn').onclick = () => { el('confirmModal').classList.remove('hidden'); };
+  el('modalCancelBtn').onclick = () => { el('confirmModal').classList.add('hidden'); };
+  el('modalConfirmBtn').onclick = () => {
+    el('confirmModal').classList.add('hidden');
+    stopRec();
+  };
+
+  // 初期UIはHTMLにあるため即表示されるが念のためidle状態にする
+  if (typeof updateCharacter === 'function') updateCharacter('idle');
+
+  // LIFF初期化は非同期で行う（UIをブロックしない）
+  initLiffNonBlocking();
+});
+</script>
+<!-- ▼ 追加モーダル：患者プロファイルの登録／選択 -->
+<div class="modal-overlay hidden" id="patientModal" style=";display:none">
+<div class="modal-content" style="max-width:360px;text-align:left">
+<h3 id="patientModalTitle" style="margin:0 0 12px;font-size:18px;font-weight:800;color:var(--text-dark)">患者さま情報</h3>
+<div id="patientAddForm">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+<div><label style="display:block;font-size:13px;margin:8px 0 4px">姓（せい）<span style="color:#DC2626">*</span></label>
+<input id="p_last" placeholder="例）山田" style="width:100%;padding:10px;border:1px solid var(--border-color);border-radius:10px"/></div>
+<div><label style="display:block;font-size:13px;margin:8px 0 4px">名（めい）<span style="color:#DC2626">*</span></label>
+<input id="p_first" placeholder="例）太郎" style="width:100%;padding:10px;border:1px solid var(--border-color);border-radius:10px"/></div>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+<div><label style="display:block;font-size:13px;margin:12px 0 4px">せい（フリガナ）</label>
+<input id="p_last_kana" placeholder="例）ヤマダ" style="width:100%;padding:10px;border:1px solid var(--border-color);border-radius:10px"/></div>
+<div><label style="display:block;font-size:13px;margin:12px 0 4px">めい（フリガナ）</label>
+<input id="p_first_kana" placeholder="例）タロウ" style="width:100%;padding:10px;border:1px solid var(--border-color);border-radius:10px"/></div>
+</div>
+<label style="display:block;font-size:13px;margin:12px 0 4px">生年月日<span style="color:#DC2626">*</span></label>
+<input id="p_birth_date" style="width:100%;padding:10px;border:1px solid var(--border-color);border-radius:10px" type="date"/>
+<div id="p_birth_fallback" style="display:none;margin-top:8px;gap:6px;align-items:center">
+<select id="p_birth_y" style="padding:10px;border:1px solid var(--border-color);border-radius:10px"></select> 年
+  <select id="p_birth_m" style="padding:10px;border:1px solid var(--border-color);border-radius:10px"></select> 月
+  <select id="p_birth_d" style="padding:10px;border:1px solid var(--border-color);border-radius:10px"></select> 日
+</div>
+<input id="p_birth" type="hidden"/>
+<label style="display:block;font-size:13px;margin:12px 0 4px">診察券番号（任意）</label>
+<input id="p_card" placeholder="A12345 など" style="width:100%;padding:10px;border:1px solid var(--border-color);border-radius:10px"/>
+<label style="display:block;font-size:13px;margin:12px 0 4px">あなたとのつながり（任意）</label>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+<select id="p_relation_sel" style="padding:10px;border:1px solid var(--border-color);border-radius:10px">
+<option value="">（選択してください）</option>
+<option>本人</option><option>父</option><option>母</option><option>夫</option><option>妻</option>
+<option>息子</option><option>娘</option><option>祖父</option><option>祖母</option>
+<option>兄</option><option>姉</option><option>弟</option><option>妹</option>
+<option value="その他">その他（手入力）</option>
+</select>
+<input id="p_relation_free" placeholder="例）義母" style="display:none;flex:1;min-width:140px;padding:10px;border:1px solid var(--border-color);border-radius:10px"/>
+</div>
+<p style="font-size:12px;color:#6B7280;margin-top:8px">※ 入力はこの端末に保存され、次回以降は選ぶだけで使えます。</p>
+</div>
+<div class="hidden" id="patientSelectList">
+<p style="font-size:13px;color:#6B7280;margin:0 0 8px">登録済みからお選びください。</p>
+<ul id="patientList" style="list-style:none;padding:0;margin:0;max-height:300px;overflow:auto;border:1px solid var(--border-color);border-radius:12px"></ul>
+<button id="btnAddNewFromSelect" style="margin-top:10px;width:100%;padding:12px;border-radius:12px;background:#10B981;color:white;font-weight:700;border:none" type="button">新しく登録する</button>
+</div>
+<div class="modal-buttons" style="margin-top:16px;gap:8px;display:flex">
+<button id="patientCancel" style="flex:1;background:var(--secondary-color);color:white;border:none;border-radius:12px;padding:12px;font-weight:700" type="button">キャンセル</button>
+<button id="patientOK" style="flex:1;background:var(--primary-color);color:white;border:none;border-radius:12px;padding:12px;font-weight:700" type="button">OK</button>
+</div>
+</div>
+</div>
+<script>
+// ▼ 家族プロファイル管理（localStorage）
+(function(){
+  const LS_KEY = 'yorisoi_profiles_v1';
+  const CUR_KEY = 'yorisoi_current_profile_id';
+  const $ = (s)=>document.querySelector(s);
+
+  function loadProfiles(){ try { return JSON.parse(localStorage.getItem(LS_KEY) || '[]'); } catch { return []; } }
+  function saveProfiles(arr){ localStorage.setItem(LS_KEY, JSON.stringify(arr)); }
+  function newId(){ return 'p-' + Math.random().toString(36).slice(2,9); }
+  function getCurrent(){ const id = localStorage.getItem(CUR_KEY); return loadProfiles().find(p=>p.id===id)||null; }
+  function setCurrent(id){ if(id) localStorage.setItem(CUR_KEY, id); else localStorage.removeItem(CUR_KEY); refreshCurrentBox(); }
+  function refreshCurrentBox(){
+    const cur = getCurrent();
+    const box = $("#currentPatientBox");
+    if(!cur){ box.style.display='none'; return; }
+    $("#cp_name").textContent = cur.name || '—';
+    $("#cp_birth").textContent = cur.birth || '—';
+    $("#cp_kana").textContent = cur.kana || '—';
+    $("#cp_card").textContent = cur.card || '—';
+    box.style.display = 'block';
+    // 他スクリプト参照用
+    window.yorisoiCurrentPatient = cur;
+  }
+
+  // モーダル要素
+  const modal = $("#patientModal");
+  const title = $("#patientModalTitle");
+  const addForm = $("#patientAddForm");
+  const selectList = $("#patientSelectList");
+  const ul = $("#patientList");
+  const btnOK = $("#patientOK");
+  const btnCancel = $("#patientCancel");
+  const btnAddNewFromSelect = $("#btnAddNewFromSelect");
+
+  function openAdd(){
+    title.textContent = "はじめての方の登録";
+    addForm.classList.remove('hidden');
+    selectList.classList.add('hidden');
+    $("#p_name").value = ""; $("#p_kana").value = ""; $("#p_birth").value = ""; $("#p_card").value = "";
+    modal.classList.remove('hidden'); if(window.__yorisoi_birth_setup){window.__yorisoi_birth_setup();}
+  }
+  function openSelect(){
+    title.textContent = "本日はどなたの診察ですか？";
+    addForm.classList.add('hidden');
+    selectList.classList.remove('hidden');
+    ul.innerHTML = "";
+    const arr = loadProfiles();
+    if(arr.length===0){
+      ul.innerHTML = '<li style="padding:12px;color:#6B7280;font-size:13px">登録がありません。「新しく登録する」を押してください。</li>';
+    }else{
+      arr.forEach(p=>{
+        const li = document.createElement('li');
+        li.style.cssText = 'padding:12px;border-bottom:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;';
+        li.innerHTML = `<div><div style="font-weight:700">${p.name} 様</div><div style="font-size:12px;color:#6B7280">${p.birth} ／ ふりがな: ${p.kana||'—'} ／ 診察券: ${p.card||'—'}</div></div><button type="button" style="padding:6px 10px;border:1px solid var(--border-color);border-radius:10px;background:white">選ぶ</button>`;
+        li.querySelector('button').onclick = ()=>{ setCurrent(p.id); modal.classList.add('hidden'); };
+        ul.appendChild(li);
+      });
+    }
+    modal.classList.remove('hidden'); if(window.__yorisoi_birth_setup){window.__yorisoi_birth_setup();}
+  }
+
+  btnAddNewFromSelect && btnAddNewFromSelect.addEventListener('click', openAdd);
+  btnCancel.addEventListener('click', ()=> modal.classList.add('hidden'));
+  btnOK.addEventListener('click', ()=>{
+    if(!addForm.classList.contains('hidden')){
+      const name = $("#p_name").value.trim();
+      const birth = $("#p_birth").value.trim();
+      const kana = $("#p_kana").value.trim();
+      const card = $("#p_card").value.trim();
+      if(!name || !/^\d{4}-\d{2}-\d{2}$/.test(birth)){
+        alert("氏名と生年月日を正しく入力してください（例：1975-08-12）。");
+        return;
+      }
+      const arr = loadProfiles();
+      const id = newId();
+      arr.push({ id, name, kana, birth, card });
+      saveProfiles(arr);
+      setCurrent(id);
+      modal.classList.add('hidden');
+    }else{
+      modal.classList.add('hidden');
+    }
+  });
+
+  // トップのボタン
+  const btnAdd = $("#btnAddPatient");
+  const btnSelect = $("#btnSelectPatient");
+  btnAdd && btnAdd.addEventListener('click', openAdd);
+  btnSelect && btnSelect.addEventListener('click', openSelect);
+
+  // 初期化：1件だけなら自動選択。複数なら選択促し。
+  (function init(){
+    const arr = loadProfiles();
+    if(arr.length===1){ setCurrent(arr[0].id); }
+    else if(arr.length>1){ if(!getCurrent()) openSelect(); else refreshCurrentBox(); }
+    else { refreshCurrentBox(); }
+  })();
+
+  window.getYorisoiCurrentPatient = function(){ return getCurrent(); };
+})();
+
+
+// ▼ 生年月日: dateピッカー + フォールバック（年・月・日）
+(function(){
+  function supportsDateInput(){
+    var i=document.createElement('input');
+    i.setAttribute('type','date');
+    const invalid = (i.type !== 'date');
+    return !invalid;
+  }
+  function pad(n){ return String(n).padStart(2,'0'); }
+  function daysInMonth(y,m){ return new Date(y, m, 0).getDate(); }
+
+  function initFallback(){
+    const ySel = document.getElementById('p_birth_y');
+    const mSel = document.getElementById('p_birth_m');
+    const dSel = document.getElementById('p_birth_d');
+    if(!ySel || !mSel || !dSel) return;
+    // 年は現在から120年前まで
+    const now = new Date();
+    const maxY = now.getFullYear();
+    const minY = maxY - 120;
+    for(let y=maxY; y>=minY; y--){
+      const opt = document.createElement('option'); opt.value=y; opt.textContent=y; ySel.appendChild(opt);
+    }
+    for(let m=1; m<=12; m++){
+      const opt = document.createElement('option'); opt.value=m; opt.textContent=m; mSel.appendChild(opt);
+    }
+    function fillDays(){
+      dSel.innerHTML='';
+      const y = parseInt(ySel.value,10) || maxY;
+      const m = parseInt(mSel.value,10) || 1;
+      const last = daysInMonth(y, m);
+      for(let d=1; d<=last; d++){
+        const opt = document.createElement('option'); opt.value=d; opt.textContent=d; dSel.appendChild(opt);
+      }
+    }
+    ySel.onchange = fillDays; mSel.onchange = fillDays;
+    ySel.value = maxY; mSel.value = 1; fillDays(); dSel.value = 1;
+  }
+
+  function writeHiddenBirth(){
+    const hidden = document.getElementById('p_birth');
+    const dateInput = document.getElementById('p_birth_date');
+    const fallback = document.getElementById('p_birth_fallback');
+    if(!hidden) return '';
+    if(dateInput && fallback && fallback.style.display==='none'){
+      hidden.value = dateInput.value || '';
+      return hidden.value;
+    }else{
+      const y = document.getElementById('p_birth_y').value;
+      const m = document.getElementById('p_birth_m').value;
+      const d = document.getElementById('p_birth_d').value;
+      hidden.value = `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+      return hidden.value;
+    }
+  }
+
+  window.__yorisoi_birth_setup = function(){
+    const dateInput = document.getElementById('p_birth_date');
+    const fallback = document.getElementById('p_birth_fallback');
+    if(!dateInput || !fallback) return;
+    if(supportsDateInput()){
+      // date入力を使う。既存値があれば表示
+      fallback.style.display = 'none';
+    }else{
+      // フォールバックに切替
+      dateInput.style.display = 'none';
+      fallback.style.display = 'flex';
+      initFallback();
+    }
+  };
+  window.__yorisoi_birth_get = writeHiddenBirth;
+})();
+</script>
+<script>
+// ▼ finalize の送信内容に選択中の患者情報を同梱（サーバーは無視しても安全）
+(function(){
+  const originalShowProcessingSteps = window.showProcessingSteps;
+  if(typeof originalShowProcessingSteps === 'function'){
+    window.showProcessingSteps = async function(){
+      // 送信本文の作り方を上書き（userIdとpatientを含める）
+      const cur = (window.getYorisoiCurrentPatient && window.getYorisoiCurrentPatient()) || null;
+      const body = { sessionId, userId: USER_ID };
+      if(cur){
+        body.patient = { name: cur.name, nameKana: cur.kana||null, birthDate: cur.birth, hospitalId: cur.card||null };
+      }
+      // 元の関数の fetch を差し替えるため、ここで同等処理を実装
+      updateCharacter('processing', '音声の文字起こしをしています…<br>もうしばらくお待ちください。');
+      let r = null;
+      try{
+        r = await fetch(FINALIZE_URL, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+      }catch(e){
+        updateCharacter('error', 'サーバーとの通信に失敗しました。'); resetUI(); return;
+      }
+      if(!r.ok){ updateCharacter('error','サーバーでエラーが発生しました。'); resetUI(); return; }
+      const j = await r.json();
+      if(!j.ok){ updateCharacter('error','サーバー処理でエラー: ' + (j.error||'Unknown')); resetUI(); return; }
+
+      console.log('finalize開始 jobId=' + j.jobId);
+      const processingMessage = '<div style="text-align:center;line-height:1.5;"><span style="display:block;margin-bottom:8px;">大切なポイントをまとめています。</span><strong style="color:var(--danger-color);font-size:15px;">LINEに通知が届くまで、この画面を閉じずに<br>そのままお待ちくださいね。</strong></div>';
+      updateCharacter('processing', processingMessage);
+      pollJobStatus(j.jobId);
+    };
+  }
+})();
+</script>
+<!-- ▲ 追加ここまで -->
+<script>
+// ===== よりそい 患者プロファイルUI コントローラ =====
+(function(){
+  const LS_KEY = 'yorisoi_profiles_v1';
+  const CUR_KEY = 'yorisoi_current_profile_id';
+  const $ = (s)=>document.querySelector(s);
+
+  // --- storage helpers ---
+  function loadProfiles(){ try{ return JSON.parse(localStorage.getItem(LS_KEY) || '[]'); }catch{return []} }
+  function saveProfiles(arr){ localStorage.setItem(LS_KEY, JSON.stringify(arr)); }
+  function newId(){ return 'p-' + Math.random().toString(36).slice(2,9); }
+  function getCurrent(){ const id = localStorage.getItem(CUR_KEY); return loadProfiles().find(p=>p.id===id)||null; }
+  function setCurrent(id){ if(id) localStorage.setItem(CUR_KEY, id); else localStorage.removeItem(CUR_KEY); refreshCurrentBox(); }
+
+  // --- UI elements ---
+  let modal, title, addForm, selectList, ul, btnOK, btnCancel, btnAddNewFromSelect;
+  let btnAdd, btnSelect, section, currentBox;
+
+  function refreshCurrentBox(){
+    const cur = getCurrent();
+    if(!currentBox) return;
+    if(!cur){ currentBox.style.display='none'; return; }
+    $('#cp_name').textContent = cur.name || '—';
+    $('#cp_birth').textContent = cur.birth || '—';
+    $('#cp_kana').textContent = cur.kana || '—';
+    $('#cp_card').textContent = cur.card || '—';
+    var relEl=document.getElementById('cp_relation'); if(relEl) relEl.textContent = cur.relation || (cur.name ? '本人' : '—');
+    currentBox.style.display = 'block';
+    window.yorisoiCurrentPatient = cur;
+  }
+
+  // --- date picker fallback ---
+  function supportsDateInput(){
+    var i=document.createElement('input');
+    i.setAttribute('type','date');
+    return (i.type === 'date');
+  }
+  function daysInMonth(y,m){ return new Date(y, m, 0).getDate(); }
+  function initFallback(){
+    const ySel = document.getElementById('p_birth_y');
+    const mSel = document.getElementById('p_birth_m');
+    const dSel = document.getElementById('p_birth_d');
+    if(!ySel||!mSel||!dSel) return;
+    const now = new Date();
+    const maxY = now.getFullYear(), minY = maxY - 120;
+    for(let y=maxY; y>=minY; y--){ const o=document.createElement('option'); o.value=y; o.textContent=y; ySel.appendChild(o); }
+    for(let m=1; m<=12; m++){ const o=document.createElement('option'); o.value=m; o.textContent=m; mSel.appendChild(o); }
+    function fillDays(){
+      dSel.innerHTML='';
+      const y=parseInt(ySel.value||maxY,10), m=parseInt(mSel.value||1,10);
+      const last=daysInMonth(y,m);
+      for(let d=1; d<=last; d++){ const o=document.createElement('option'); o.value=d; o.textContent=d; dSel.appendChild(o); }
+    }
+    ySel.onchange = fillDays; mSel.onchange = fillDays;
+    ySel.value=maxY; mSel.value=1; fillDays(); dSel.value=1;
+  }
+  function birthSetup(){
+    const dateInput = document.getElementById('p_birth_date');
+    const fallback = document.getElementById('p_birth_fallback');
+    if(!dateInput||!fallback) return;
+    if(supportsDateInput()){
+      fallback.style.display='none';
+      dateInput.style.display='block';
+    }else{
+      dateInput.style.display='none';
+      fallback.style.display='flex';
+      initFallback();
+    }
+  }
+  function birthGetValue(){
+    const hidden = document.getElementById('p_birth');
+    const dateInput = document.getElementById('p_birth_date');
+    const fallback = document.getElementById('p_birth_fallback');
+    if(!hidden) return '';
+    if(dateInput && fallback && fallback.style.display==='none'){
+      hidden.value = dateInput.value || '';
+      return hidden.value;
+    }else{
+      const y = document.getElementById('p_birth_y').value;
+      const m = document.getElementById('p_birth_m').value;
+      const d = document.getElementById('p_birth_d').value;
+      hidden.value = `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+      return hidden.value;
+    }
+  }
+
+  // --- modal openers ---
+  function openAdd(){
+    if(!modal) return;
+    title.textContent = "はじめての方の登録";
+    addForm.style.display = 'block';
+    selectList.style.display = 'none';
+    ['p_name','p_kana','p_card'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+    const d=document.getElementById('p_birth_date'); if(d) d.value='';
+    modal.style.display = 'block';
+    birthSetup();
+  }
+  function openSelect(){
+    if(!modal) return;
+    title.textContent = "本日はどなたの診察ですか？";
+    addForm.style.display = 'none';
+    selectList.style.display = 'block';
+    ul.innerHTML = "";
+    const arr = loadProfiles();
+    if(arr.length===0){
+      ul.innerHTML = '<li style="padding:12px;color:#6B7280;font-size:13px">登録がありません。「新しく登録する」を押してください。</li>';
+    }else{
+      arr.forEach(p=>{
+        const li=document.createElement('li');
+        li.style.cssText='padding:12px;border-bottom:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;';
+        li.innerHTML = `<div><div style="font-weight:700">${p.name} 様</div><div style="font-size:12px;color:#6B7280">${p.birth} ／ ふりがな: ${p.kana||'—'} ／ 診察券: ${p.card||'—'}</div></div><button type="button" style="padding:6px 10px;border:1px solid var(--border-color);border-radius:10px;background:white">選ぶ</button>`;
+        li.querySelector('button').onclick = ()=>{ setCurrent(p.id); modal.style.display='none'; };
+        ul.appendChild(li);
+      });
+    }
+    modal.style.display = 'block';
+  }
+
+  // --- visibility control based on app state ---
+  function hidePatientSection(){ if(section) section.style.display='none'; }
+  function showPatientSection(){ if(section) section.style.display='block'; }
+
+  // Public helper for other scripts
+  window.getYorisoiCurrentPatient = function(){ return getCurrent(); };
+  window.yorisoiPatientUI = {
+    hide: hidePatientSection,
+    show: showPatientSection
+  };
+
+  // --- init after DOM ready ---
+  function bind(){
+    modal = document.getElementById('patientModal');
+    title = document.getElementById('patientModalTitle');
+    addForm = document.getElementById('patientAddForm');
+    selectList = document.getElementById('patientSelectList');
+    ul = document.getElementById('patientList');
+    btnOK = document.getElementById('patientOK');
+    btnCancel = document.getElementById('patientCancel');
+    btnAddNewFromSelect = document.getElementById('btnAddNewFromSelect');
+
+    btnAdd = document.getElementById('btnAddPatient');
+    btnSelect = document.getElementById('btnSelectPatient');
+    section = document.getElementById('patientSection');
+    currentBox = document.getElementById('currentPatientBox');
+
+    // Button bindings (robust: check exists)
+    if(btnAdd) btnAdd.addEventListener('click', openAdd);
+    if(btnSelect) btnSelect.addEventListener('click', openSelect);
+    if(btnCancel) btnCancel.addEventListener('click', ()=> { if(modal) modal.style.display='none'; });
+    if(document.getElementById('btnAddNewFromSelect')) document.getElementById('btnAddNewFromSelect').addEventListener('click', openAdd);
+    if(btnOK) btnOK.addEventListener('click', ()=>{
+      if(addForm && addForm.style.display!=='none'){
+        const last = (document.getElementById('p_last').value||'').trim();
+        const first = (document.getElementById('p_first').value||'').trim();
+        const name = (last && first) ? (last + ' ' + first) : (last || first);
+        const lastKana = (document.getElementById('p_last_kana').value||'').trim();
+        const firstKana = (document.getElementById('p_first_kana').value||'').trim();
+        const birth = birthGetValue();
+        const kana = ((lastKana||'') + (lastKana && firstKana ? ' ' : '') + (firstKana||''));
+        const card = (document.getElementById('p_card').value||'').trim();
+        const relSel = document.getElementById('p_relation_sel');
+        const relFree = document.getElementById('p_relation_free');
+        const relation = (relSel && relSel.value === 'その他') ? (relFree.value||'') : (relSel ? (relSel.value||'') : '');
+        if(!name || !/^\d{4}-\d{2}-\d{2}$/.test(birth)){
+          alert("氏名と生年月日を正しく入力してください。");
+          return;
+        }
+        const arr = loadProfiles();
+        const id = newId();
+        arr.push({ id, name, kana, birth, card, relation, last, first, lastKana, firstKana });
+        saveProfiles(arr);
+        setCurrent(id);
+      }
+      if(modal) modal.style.display='none';
+    });
+
+    // If exactly one profile, auto-select. If multiple and none selected, prompt selection.
+    const arr = loadProfiles();
+    if(arr.length===1){ setCurrent(arr[0].id); }
+    else if(arr.length>1){ if(!getCurrent()) openSelect(); else refreshCurrentBox(); }
+    else { refreshCurrentBox(); }
+
+    // --- Auto-hide on "録音を開始する" click (event delegation) ---
+    document.addEventListener('click', function(ev){
+      const t = ev.target;
+      if(!t) return;
+      // common patterns: button text contains "録音を開始する" or id includes start
+      const txt = (t.innerText || t.textContent || '').trim();
+      const id = (t.id || '');
+      if(/録音を開始する/.test(txt) || /start/i.test(id)){
+        hidePatientSection();
+      }
+    }, true);
+
+    // --- If app exposes showProcessingSteps, wrap it and also hide section ---
+    if(typeof window.showProcessingSteps === 'function'){
+      const _orig = window.showProcessingSteps;
+      window.showProcessingSteps = async function(){
+        hidePatientSection();
+        return _orig.apply(this, arguments);
+      };
+    }
+
+    // --- Also hide when polling/processing UI appears (MutationObserver heuristic) ---
+    const obs = new MutationObserver(()=>{
+      const processing = document.querySelector('#processing, .processing, [data-state="processing"]');
+      if(processing) hidePatientSection();
+    });
+    obs.observe(document.body, { childList:true, subtree:true });
+  }
+
+  if(document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', bind);
+  }else{
+    bind();
+  }
+})();
+
+  // relation selector toggle
+  document.addEventListener('change', function(ev){
+    if(ev.target && ev.target.id === 'p_relation_sel'){
+      const sel = ev.target; const free = document.getElementById('p_relation_free');
+      if(!free) return;
+      if(sel.value === 'その他'){ free.style.display = 'inline-block'; free.focus(); }
+      else { free.style.display = 'none'; free.value = ''; }
+    }
+  }, true);
+
+window.__openAddPatient = openAdd;
+</script>
+
+<script>
+// Safety guard: even if IDs change, clicking a button whose text is "はじめての方はこちら" will open the form.
+document.addEventListener('click', function(e){
+  try{
+    var t = e.target;
+    if(!t) return;
+    var text = (t.innerText || t.textContent || '').replace(/\s+/g,'').trim();
+    if(text === 'はじめての方はこちら' && window.__openAddPatient){
+      e.preventDefault(); e.stopPropagation();
+      window.__openAddPatient();
+    }
+  }catch(_){}
+}, true);
+</script>
+</body>
+</html>
